@@ -9,10 +9,13 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@ai-sdk/google": "^3.0.33",
+    "@ai-sdk/openai": "^3.0.36",
     "@langchain/community": "^1.1.20",
     "@langchain/core": "^1.1.29",
     "@langchain/google-genai": "^2.1.21",
     "@langchain/openai": "^1.2.11",
+    "ai": "^6.0.103",
     "better-sqlite3": "^12.6.2",
     "cheerio": "^1.2.0",
     "class-variance-authority": "^0.7.1",
