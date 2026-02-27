@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import crypto from 'crypto';
 import { scrapeStatic, scrapeDynamic } from '@/lib/scraper';
+import { vectorizeAndStore } from '@/lib/vector-store';
 
 function hashUrl(url: string) {
     return crypto.createHash('sha256').update(url).digest('hex');
@@ -66,12 +67,27 @@ export async function POST(req: NextRequest) {
         scraped_at=CURRENT_TIMESTAMP
     `).run(id, url, title, content);
 
-        return NextResponse.json({
-            success: true,
-            cached: false,
-            title,
-            content,
-        });
+        // 5. Build Embeddings and save to Local DB
+        try {
+            const chunkCount = await vectorizeAndStore(url, title, content);
+
+            return NextResponse.json({
+                success: true,
+                cached: false,
+                title,
+                content,
+                chunksVectorized: chunkCount,
+            });
+        } catch (vectorError: any) {
+            console.error("Vectorization failed:", vectorError.message);
+            return NextResponse.json({
+                success: true,
+                cached: false,
+                title,
+                content,
+                warning: "Saved to DB, but Vectorization skipped: " + vectorError.message
+            });
+        }
 
     } catch (error: any) {
         console.error('API /scrape fatal error:', error);
