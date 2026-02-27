@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Tamanna | Minor Project RAG",
+  title: "Nexus | Minor Project RAG",
   description: "AI-powered web scraping and RAG platform with local vector embeddings",
 };
 

@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
 
         // 3. Optimized Prompt restricting hallucination
         const systemPrompt = `
-You are Project Tamanna, an expert AI assistant designed to strictly answer questions based *only* on the provided scraped website context.
+You are Nexus, an expert AI assistant designed to strictly answer questions based *only* on the provided scraped website context.
 
 <CRITICAL_RULES>
 1. You MUST ONLY use information from the provided <CONTEXT> blocks below to answer the user's question.
