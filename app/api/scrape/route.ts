@@ -56,6 +56,12 @@ export async function POST(req: NextRequest) {
                 }
             });
         }
+    } else {
+        // IMPORTANT: If we ARE force refreshing, delete the old data for this source_url
+        // to prevent database bloat and ensure the AI only sees the fresh scrape.
+        console.log(`[Cache] Force refresh enabled. Pruning old data for ${url}`);
+        db.prepare('DELETE FROM url_chunks WHERE source_url = ?').run(url);
+        db.prepare('DELETE FROM url_cache WHERE source_url = ?').run(url);
     }
 
     // Stream the crawl progress via SSE

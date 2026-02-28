@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
         // 1. RAG: semantic similarity search
         const relevantChunks = await queryVectorStore(userQuery, 10);
         const filteredChunks = activeUrls.length > 0
-            ? relevantChunks.filter((c: any) => activeUrls.includes(c.url))
+            ? relevantChunks.filter((c: any) => activeUrls.includes(c.source_url) || activeUrls.includes(c.url))
             : relevantChunks;
 
         // 2. Build context string

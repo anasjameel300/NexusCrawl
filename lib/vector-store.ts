@@ -81,8 +81,9 @@ export async function queryVectorStore(query: string, limit: number = 4) {
     const embeddings = getEmbeddings();
     const queryVector = await embeddings.embedQuery(query);
 
-    const allChunks = db.prepare('SELECT url, content, embedding FROM url_chunks').all() as Array<{
+    const allChunks = db.prepare('SELECT url, source_url, content, embedding FROM url_chunks').all() as Array<{
         url: string;
+        source_url: string;
         content: string;
         embedding: string;
     }>;
@@ -92,6 +93,7 @@ export async function queryVectorStore(query: string, limit: number = 4) {
         const score = cosineSimilarity(queryVector, dbVector);
         return {
             url: chunk.url,
+            source_url: chunk.source_url,
             content: chunk.content,
             score: score
         };

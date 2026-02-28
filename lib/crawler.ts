@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio';
 import pLimit from 'p-limit';
+import puppeteer, { Browser } from 'puppeteer';
 
 export interface CrawledPage {
     url: string;
@@ -37,51 +38,53 @@ function resolveLink(href: string, baseUrl: string): string | null {
     }
 }
 
-async function scrapePage(url: string): Promise<{ title: string; content: string; links: string[] }> {
-    const response = await fetch(url, {
-        headers: {
-            'User-Agent':
-                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        },
-        signal: AbortSignal.timeout(15000),
-    });
+async function scrapePage(url: string, browser: Browser): Promise<{ title: string; content: string; links: string[] }> {
+    const page = await browser.newPage();
 
-    if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-    }
-
-    const contentType = response.headers.get('content-type') || '';
-    if (!contentType.includes('text/html')) {
-        throw new Error(`Not HTML: ${contentType}`);
-    }
-
-    const html = await response.text();
-    const $ = cheerio.load(html);
-
-    // Collect all links before removing nav/footer
-    const links: string[] = [];
-    $('a[href]').each((_, el) => {
-        const href = $(el).attr('href');
-        if (href) {
-            const resolved = resolveLink(href, url);
-            if (resolved) links.push(resolved);
+    // Block heavy resources to speed up headless scraping
+    await page.setRequestInterception(true);
+    page.on('request', (req) => {
+        const resourceType = req.resourceType();
+        if (['image', 'stylesheet', 'font', 'media'].includes(resourceType)) {
+            req.abort();
+        } else {
+            req.continue();
         }
     });
 
-    const title = $('title').text().trim() || new URL(url).hostname;
+    try {
+        await page.goto(url, { waitUntil: 'networkidle2', timeout: 30000 });
+        const html = await page.content();
+        const $ = cheerio.load(html);
 
-    // Remove boilerplate
-    $('script, style, noscript, iframe, img, svg, header, footer, nav, aside, form, button, input, select, textarea').remove();
-    $('[class*="menu"], [class*="nav"], [class*="sidebar"], [id*="menu"], [id*="nav"], [id*="sidebar"]').remove();
+        // Collect all links before removing nav/footer
+        const links: string[] = [];
+        $('a[href]').each((_, el) => {
+            const href = $(el).attr('href');
+            if (href) {
+                const resolved = resolveLink(href, url);
+                if (resolved) links.push(resolved);
+            }
+        });
 
-    const content = $('body')
-        .text()
-        .replace(/\s+/g, ' ')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
+        const title = $('title').text().trim() || new URL(url).hostname;
 
-    return { title, content, links };
+        // Remove boilerplate using Cheerio for speed
+        $('script, style, noscript, iframe, img, svg, header, footer, nav, aside, form, button, input, select, textarea').remove();
+        $('[class*="menu"], [class*="nav"], [class*="sidebar"], [id*="menu"], [id*="nav"], [id*="sidebar"]').remove();
+
+        const content = $('body')
+            .text()
+            .replace(/\s+/g, ' ')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
+
+        await page.close();
+        return { title, content, links };
+    } catch (e: any) {
+        await page.close();
+        throw new Error(`Puppeteer Navigation Failed: ${e.message}`);
+    }
 }
 
 async function parsePdf(url: string): Promise<{ title: string; content: string }> {
@@ -127,56 +130,65 @@ export async function* crawlSite(
     const limit = pLimit(concurrency);
     let crawledCount = 0;
 
-    while (queue.length > 0 && crawledCount < maxPages) {
-        // Take a batch of up to `concurrency` URLs from the queue
-        const batch = queue.splice(0, concurrency);
-        const uniqueBatch = batch.filter(u => !visited.has(u));
-        uniqueBatch.forEach(u => visited.add(u));
+    const browser = await puppeteer.launch({
+        headless: true,
+        args: ['--no-sandbox', '--disable-setuid-sandbox']
+    });
 
-        if (uniqueBatch.length === 0) continue;
+    try {
+        while (queue.length > 0 && crawledCount < maxPages) {
+            // Take a batch of up to `concurrency` URLs from the queue
+            const batch = queue.splice(0, concurrency);
+            const uniqueBatch = batch.filter(u => !visited.has(u));
+            uniqueBatch.forEach(u => visited.add(u));
 
-        const tasks = uniqueBatch.map(url =>
-            limit(async (): Promise<CrawledPage | null> => {
-                onProgress?.(crawledCount, url);
-                try {
-                    if (PDF_EXTENSIONS.test(url)) {
-                        console.log(`[PDF] ${url}`);
-                        const { title, content } = await parsePdf(url);
-                        if (!content || content.length < 50) return null;
-                        return { url, title, content, isPdf: true };
-                    } else {
-                        console.log(`[HTML] ${url}`);
-                        const { title, content, links } = await scrapePage(url);
-                        if (!content || content.length < 100) return null;
+            if (uniqueBatch.length === 0) continue;
 
-                        // Enqueue new same-domain links (both HTML and PDF)
-                        for (const link of links) {
-                            if (
-                                !visited.has(link) &&
-                                isSameDomain(link, startUrl) &&
-                                (link.startsWith('http://') || link.startsWith('https://'))
-                            ) {
-                                queue.push(link);
+            const tasks = uniqueBatch.map(url =>
+                limit(async (): Promise<CrawledPage | null> => {
+                    onProgress?.(crawledCount, url);
+                    try {
+                        if (PDF_EXTENSIONS.test(url)) {
+                            console.log(`[PDF] ${url}`);
+                            const { title, content } = await parsePdf(url);
+                            if (!content || content.length < 50) return null;
+                            return { url, title, content, isPdf: true };
+                        } else {
+                            console.log(`[HTML] ${url}`);
+                            const { title, content, links } = await scrapePage(url, browser);
+                            if (!content || content.length < 100) return null;
+
+                            // Enqueue new same-domain links (both HTML and PDF)
+                            for (const link of links) {
+                                if (
+                                    !visited.has(link) &&
+                                    isSameDomain(link, startUrl) &&
+                                    (link.startsWith('http://') || link.startsWith('https://'))
+                                ) {
+                                    queue.push(link);
+                                }
                             }
+
+                            return { url, title, content, isPdf: false };
                         }
-
-                        return { url, title, content, isPdf: false };
+                    } catch (err: any) {
+                        console.warn(`[SKIP] ${url} — ${err.message}`);
+                        return null;
                     }
-                } catch (err: any) {
-                    console.warn(`[SKIP] ${url} — ${err.message}`);
-                    return null;
+                })
+            );
+
+            const results = await Promise.all(tasks);
+
+            for (const page of results) {
+                if (page) {
+                    crawledCount++;
+                    yield page;
                 }
-            })
-        );
-
-        const results = await Promise.all(tasks);
-
-        for (const page of results) {
-            if (page) {
-                crawledCount++;
-                yield page;
             }
         }
+    } finally {
+        await browser.close();
     }
 
     console.log(`[Crawler] Done. Processed ${crawledCount} pages.`);
