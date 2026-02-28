@@ -14,22 +14,9 @@ import { Card } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-
-interface CrawlState {
-  status: "idle" | "crawling" | "done" | "error";
-  pagesProcessed: number;
-  chunksVectorized: number;
-  currentUrl: string;
-  maxPages: number;
-  isPdf: boolean;
-  error?: string;
-}
-
-interface ActiveSite {
-  url: string;
-  title: string;
-  chunks: number;
-}
+import { ScrapeForm } from "@/components/features/scrape/scrape-form";
+import { ScrapeProgress } from "@/components/features/scrape/scrape-progress";
+import { CrawlState, ActiveSite } from "@/types";
 
 export default function Home() {
   const [url, setUrl] = useState("");
@@ -183,58 +170,14 @@ export default function Home() {
                 Feed me any website. I will crawl every page, parse every PDF, and answer your questions from the entire knowledge base.
               </p>
 
-              <form onSubmit={handleCrawl} className="relative w-full max-w-xl mx-auto mt-12 group">
-                <div className="absolute -inset-1 bg-gradient-to-r from-blue-500 to-purple-500 rounded-2xl blur opacity-25 group-hover:opacity-40 transition duration-1000 group-hover:duration-200"></div>
-                <div className="relative flex items-center bg-zinc-950 border border-white/10 rounded-2xl p-2 shadow-2xl backdrop-blur-xl">
-                  <Search className="w-5 h-5 text-white/40 ml-3 mr-2" />
-                  <Input
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                    placeholder="https://cutm.ac.in/"
-                    className="flex-1 bg-transparent border-0 focus-visible:ring-0 text-white placeholder:text-white/30 text-lg h-12"
-                    disabled={crawl.status === "crawling"}
-                  />
-                  <Button
-                    type="submit"
-                    disabled={crawl.status === "crawling" || !url}
-                    className="h-12 px-6 rounded-xl bg-white text-black hover:bg-white/90 transition-all ml-2 font-medium"
-                  >
-                    {crawl.status === "crawling" ? <Loader2 className="w-5 h-5 animate-spin" /> : "Crawl"}
-                  </Button>
-                </div>
-              </form>
+              <ScrapeForm
+                url={url}
+                setUrl={setUrl}
+                onCrawl={handleCrawl}
+                isCrawling={crawl.status === "crawling"}
+              />
 
-              {/* Live Crawl Progress */}
-              <AnimatePresence>
-                {crawl.status === "crawling" && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0 }}
-                    className="mt-6 w-full max-w-xl mx-auto space-y-4"
-                  >
-                    <div className="flex justify-between text-xs text-white/50 font-mono">
-                      <span className="flex items-center gap-1.5">
-                        {crawl.isPdf
-                          ? <FileText className="w-3 h-3 text-orange-400" />
-                          : <Globe className="w-3 h-3 text-blue-400" />
-                        }
-                        {shortUrl(crawl.currentUrl)}
-                      </span>
-                      <span>{crawl.pagesProcessed} / {crawl.maxPages} pages</span>
-                    </div>
-                    <Progress value={progressPct} className="h-1.5 bg-white/10" />
-                    <div className="flex justify-between text-xs text-white/30">
-                      <span>{crawl.chunksVectorized.toLocaleString()} chunks vectorized</span>
-                      <span className="flex gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-bounce inline-block" style={{ animationDelay: '0ms' }} />
-                        <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-bounce inline-block" style={{ animationDelay: '150ms' }} />
-                        <span className="w-1.5 h-1.5 rounded-full bg-white animate-bounce inline-block" style={{ animationDelay: '300ms' }} />
-                      </span>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              <ScrapeProgress crawl={crawl} />
             </div>
           </motion.div>
         ) : (
