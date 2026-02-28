@@ -1,6 +1,6 @@
 import { GoogleGenerativeAIEmbeddings } from "@langchain/google-genai";
 import { OpenAIEmbeddings } from "@langchain/openai";
-import { RecursiveCharacterTextSplitter } from "langchain/text_splitter";
+import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 import { Document } from "@langchain/core/documents";
 import { db } from "./db";
 import crypto from "crypto";
@@ -8,7 +8,7 @@ import crypto from "crypto";
 export function getEmbeddings() {
     if (process.env.GOOGLE_GEMINI_API_KEY) {
         return new GoogleGenerativeAIEmbeddings({
-            model: "text-embedding-004", // Modern Gemini embedding model
+            model: "gemini-embedding-001",
         });
     } else if (process.env.OPENAI_API_KEY) {
         return new OpenAIEmbeddings({
@@ -34,7 +34,7 @@ function cosineSimilarity(vecA: number[], vecB: number[]): number {
 /**
  * Process raw text from a website, chunk it, and store in SQLite Native Vector Cache
  */
-export async function vectorizeAndStore(url: string, title: string, content: string) {
+export async function vectorizeAndStore(url: string, title: string, content: string, sourceUrl?: string) {
     const embeddings = getEmbeddings();
 
     // Define how we split the heavy text into manageable chunks with overlap for context continuity
@@ -56,8 +56,8 @@ export async function vectorizeAndStore(url: string, title: string, content: str
     const embeddedVectors = await embeddings.embedDocuments(contents);
 
     const insertStmt = db.prepare(`
-     INSERT INTO url_chunks (id, url, content, embedding) 
-     VALUES (?, ?, ?, ?)
+     INSERT INTO url_chunks (id, url, source_url, content, embedding) 
+     VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET 
         content=excluded.content, 
         embedding=excluded.embedding
@@ -66,7 +66,7 @@ export async function vectorizeAndStore(url: string, title: string, content: str
     const transaction = db.transaction(() => {
         docs.forEach((doc, idx) => {
             const chunkId = crypto.createHash('sha256').update(url + idx).digest('hex');
-            insertStmt.run(chunkId, url, doc.pageContent, JSON.stringify(embeddedVectors[idx]));
+            insertStmt.run(chunkId, url, sourceUrl ?? url, doc.pageContent, JSON.stringify(embeddedVectors[idx]));
         });
     });
 
