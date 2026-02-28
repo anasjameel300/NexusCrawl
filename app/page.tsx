@@ -39,7 +39,7 @@ export default function Home() {
 
   const [chatInput, setChatInput] = useState("");
 
-  const { messages, setMessages, sendMessage, status } = useChat({
+  const { messages, setMessages, sendMessage, status, error } = useChat({
     transport: new DefaultChatTransport({ api: "/api/chat" }),
   });
 
@@ -127,7 +127,6 @@ export default function Home() {
     } catch (err: any) {
       if (err.name !== "AbortError") {
         setCrawl(prev => ({ ...prev, status: "error", error: err.message }));
-        alert("Crawl failed: " + err.message);
       }
     }
   };
@@ -142,10 +141,10 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-black text-white selection:bg-white/30 font-sans overflow-hidden flex flex-col items-center">
-      {/* Background glows */}
-      <div className="fixed top-0 left-0 w-full h-full overflow-hidden -z-10 pointer-events-none">
-        <div className="absolute top-[-10%] left-[-10%] w-[40vw] h-[40vw] rounded-full bg-blue-600/20 blur-[120px]" />
-        <div className="absolute bottom-[-20%] right-[-10%] w-[50vw] h-[50vw] rounded-full bg-purple-600/10 blur-[150px]" />
+      {/* Avant-Garde Background Lighting */}
+      <div className="fixed top-0 left-0 w-full h-full overflow-hidden -z-10 pointer-events-none mix-blend-screen">
+        <div className="absolute top-[-10%] left-[-15%] w-[60vw] h-[60vw] rounded-full bg-indigo-500/10 blur-[160px] animate-pulse duration-10000" />
+        <div className="absolute bottom-[-20%] right-[-10%] w-[70vw] h-[70vw] rounded-full bg-zinc-600/10 blur-[180px]" />
       </div>
 
       <AnimatePresence mode="wait">
@@ -163,16 +162,16 @@ export default function Home() {
                 initial={{ opacity: 0, y: -20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.2, duration: 0.8 }}
-                className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/10 bg-white/5 text-xs text-white/70 backdrop-blur-md mb-4"
+                className="inline-flex items-center gap-3 px-4 py-1.5 rounded-full border border-white/5 bg-white/[0.02] text-[11px] uppercase tracking-widest text-white/50 backdrop-blur-3xl mb-8 font-medium"
               >
-                <Target className="w-3 h-3 text-purple-400" />
-                Full-Site RAG · PDF Support · Gemma 3 27B
+                <div className="w-1.5 h-1.5 bg-white rounded-full animate-pulse blur-[1px]"></div>
+                Nexus · Unrestricted Web Memory
               </motion.div>
-              <h1 className="text-5xl md:text-7xl font-bold tracking-tighter text-transparent bg-clip-text bg-gradient-to-br from-white to-white/40">
-                Nexus
+              <h1 className="text-6xl md:text-[90px] font-medium tracking-[-0.04em] text-white leading-none [text-shadow:0_0_80px_rgba(255,255,255,0.15)]">
+                Omniscient
               </h1>
-              <p className="text-lg md:text-xl text-white/50 max-w-xl mx-auto font-light leading-relaxed">
-                Feed me any website. I will crawl every page, parse every PDF, and answer your questions from the entire knowledge base.
+              <p className="text-lg md:text-xl text-white/40 max-w-xl mx-auto font-light leading-relaxed tracking-wide mt-6">
+                Feed me any domain. I ingest the structure, parse the PDFs, and synthesize answers directly from the source code.
               </p>
 
               <ScrapeForm
@@ -199,6 +198,7 @@ export default function Home() {
               messages={messages}
               isLoading={isLoading}
               activeSite={activeSite}
+              error={error}
               setActiveSite={(site) => {
                 setActiveSite(site);
                 if (!site) setMessages([]); // Clear chat history on explicit reset
